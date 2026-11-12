@@ -129,3 +129,9 @@ are not rewritten. Historical benchmark reports keep their original labels;
 use the IDs to match them to this table. Balanced describes the intended
 size/CPU tradeoff, not a guarantee of the smallest files. Live is the current
 recording choice; Live v1 is retained for compatibility and Compact is offline.
+
+
+DCG/DSG RAW14 takes use the encoded payload depth and per-frame dynamic levels
+through the shared Decoder `Clip` path. The `dcg14` test checks all four codecs,
+original low bits, dynamic calibration and exact packed CinemaDNG export with
+stale 10-bit container metadata. Use the matching updated Decoder checkout.
