@@ -11,8 +11,8 @@ cmake -S . -B build -G Ninja && ninja -C build      # needs ../CinematicRAWStudi
 ./build/craw-tui ~/Movies/takes                      # or: craw-tui take.craw ...
 ```
 
-Imports CRAW Balanced, CRAW Live v1 — Legacy, CRAW Live,
-CRAW Compact — Offline (IDs 1–4) and CRAW Live VL (ID 6) automatically; the codec stored in
+Imports CRAW Balanced — Legacy, CRAW Live v1 — Legacy, CRAW Live,
+CRAW Compact — Legacy (IDs 1–4) and CRAW Live VL (ID 6) automatically; the codec stored in
 each frame selects the decoder. Rebuild after updating the sibling decoder
 to pick up its WAV export fixes. CinemaDNG audio exports use integer PCM
 (16-bit source stays 16-bit; float becomes 24-bit) with Broadcast WAV
@@ -97,7 +97,7 @@ FFmpeg's encoder alone needs ~4 s.
 
 ## Lossless desktop compaction
 
-Codec IDs 1–4 display as Balanced, Live v1 — Legacy, Live and Compact — Offline. They identify
+Codec IDs 1, 2 and 4 display as Legacy: they open as before but are deprecated. They identify
 compatible payload syntax, not an unconditional speed/size ranking. “Fast”
 predates the faster Live modes. See the
 [shared benchmark guide](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/BENCHMARKS.md)
@@ -122,19 +122,19 @@ restore the original ones.
 
 | ID | Display name | Historical names / aliases |
 |---:|---|---|
-| 1 | **CRAW Balanced** | CRAW-Fast, Fast |
-| 2 | **CRAW Live v1 — Legacy** | CRAW-Live, CRAW-Live v1, Live v1 |
+| 1 | **CRAW Balanced — Legacy** (deprecated) | CRAW Balanced, CRAW-Fast, Fast |
+| 2 | **CRAW Live v1 — Legacy** (deprecated) | CRAW-Live, CRAW-Live v1, Live v1 |
 | 3 | **CRAW Live** | CRAW-Live v2, Live v2 |
-| 4 | **CRAW Compact — Offline** | CRAW-Compact, Desktop Compact |
+| 4 | **CRAW Compact — Legacy** (deprecated) | CRAW-Compact, Compact — Offline, Desktop Compact |
 | 5 | **CRAW Dense** | — |
 | 6 | **CRAW Live VL — Visually Lossless** (lossy) | — |
 
 These are display names. Codec IDs, encoded bytes, saved numeric preferences
 and legacy metadata strings retain their existing meanings. Existing recordings
 are not rewritten. Historical benchmark reports keep their original labels;
-use the IDs to match them to this table. Balanced describes the intended
-size/CPU tradeoff, not a guarantee of the smallest files. Live is the current
-recording choice; Live v1 is retained for compatibility and Compact is offline.
+use the IDs to match them to this table. New recordings use Live, Dense or Live VL.
+Deprecated codecs stay readable for good; another codec beats each of them (see
+the Spec's BENCHMARKS.md).
 
 
 DCG/DSG RAW14 takes use the encoded payload depth and per-frame dynamic levels
