@@ -13,8 +13,8 @@ static std::vector<uint8_t> read(const fs::path&p){std::ifstream f(p,std::ios::b
 int main(){
  const fs::path vectors=CRAW_VECTORS_DIR,path=fs::temp_directory_path()/"craw_dcg14_test.craw";
  try{
-  for(int codec=1;codec<=4;++codec){
-   const auto name="dcg14_gbrg_codec"+std::to_string(codec);
+  for(int codec=1;codec<=5;++codec){
+   const std::string name=codec==5?"dense_dcg14_gbrg":"dcg14_gbrg_codec"+std::to_string(codec);
    const auto payload=read(vectors/(name+".payload")),expected=read(vectors/(name+".raw"));check(!payload.empty());
    std::vector<uint8_t>b{'C','R','A','W',0,0,2,0,0,0,0,0,0,0,0,0};
    const std::string meta=R"({"sensor":{"cfa":"GBRG","white_level":1023,"black_level":[64,64,64,64]}})";

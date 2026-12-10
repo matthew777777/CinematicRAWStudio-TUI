@@ -24,6 +24,7 @@ FetchContent_MakeAvailable(ftxui)
 find_package(Threads REQUIRED)
 add_library(craw_develop STATIC
     ${CRAW_DECODER_DIR}/src/Decoder.cpp
+    ${CRAW_DECODER_DIR}/src/Dense.cpp
     ${CRAW_DECODER_DIR}/src/Reader.cpp
     ${CRAW_DECODER_DIR}/tools/common/Clip.cpp
     src/Develop.cpp
