@@ -11,8 +11,8 @@ cmake -S . -B build -G Ninja && ninja -C build      # needs ../CinematicRAWStudi
 ./build/craw-tui ~/Movies/takes                      # or: craw-tui take.craw ...
 ```
 
-Imports CRAW Balanced, CRAW Live v1 — Legacy, CRAW Live and
-CRAW Compact — Offline (IDs 1–4) automatically; the codec stored in
+Imports CRAW Balanced, CRAW Live v1 — Legacy, CRAW Live,
+CRAW Compact — Offline (IDs 1–4) and CRAW Live VL (ID 6) automatically; the codec stored in
 each frame selects the decoder. Rebuild after updating the sibling decoder
 to pick up its WAV export fixes. CinemaDNG audio exports use integer PCM
 (16-bit source stays 16-bit; float becomes 24-bit) with Broadcast WAV
@@ -113,6 +113,10 @@ Compaction preserves RAW samples, frame records and ancillary chunks. It is a
 desktop operation; Compact is substantially slower to encode and decode than
 Live v2. The phone recording codec is unchanged.
 
+Codec 6 (Live VL) is lossy: noise was rounded away when the take was recorded.
+CinemaDNG export and compaction keep the decoded samples exactly, but cannot
+restore the original ones.
+
 
 ## Codec display names
 
@@ -122,6 +126,7 @@ Live v2. The phone recording codec is unchanged.
 | 2 | **CRAW Live v1 — Legacy** | CRAW-Live, CRAW-Live v1, Live v1 |
 | 3 | **CRAW Live** | CRAW-Live v2, Live v2 |
 | 4 | **CRAW Compact — Offline** | CRAW-Compact, Desktop Compact |
+| 6 | **CRAW Live VL — Visually Lossless** (lossy) | — |
 
 These are display names. Codec IDs, encoded bytes, saved numeric preferences
 and legacy metadata strings retain their existing meanings. Existing recordings
@@ -132,6 +137,6 @@ recording choice; Live v1 is retained for compatibility and Compact is offline.
 
 
 DCG/DSG RAW14 takes use the encoded payload depth and per-frame dynamic levels
-through the shared Decoder `Clip` path. The `dcg14` test checks all four codecs,
+through the shared Decoder `Clip` path. The `dcg14` test checks codecs 1–4,
 original low bits, dynamic calibration and exact packed CinemaDNG export with
 stale 10-bit container metadata. Use the matching updated Decoder checkout.
