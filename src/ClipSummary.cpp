@@ -38,6 +38,7 @@ ClipSummary ClipSummary::load(const std::string& path) {
         } else {
             s.audio = "none";
         }
+        s.preview = !clip.reader().thumbnail().empty();
         for (const auto& c : clip.reader().chunks())
             if (std::memcmp(c.fourcc.data(), "LSHD", 4) == 0) { s.lensShading = true; break; }
         if (!s.lensShading && s.frames) {
@@ -65,6 +66,7 @@ std::vector<std::pair<std::string, std::string>> ClipSummary::rows() const {
     r.emplace_back("sensor", buf);
     r.emplace_back("audio", audio);
     r.emplace_back("lens shading", lensShading ? "yes" : "no");
+    r.emplace_back("gallery preview", preview ? "embedded" : "none");
     std::snprintf(buf, sizeof buf, "%.1f MB  (%.2f bits/px)", fileBytes / 1e6, bitsPerPixel);
     r.emplace_back("size", buf);
     return r;

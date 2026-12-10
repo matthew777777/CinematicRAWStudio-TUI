@@ -19,7 +19,7 @@ struct ClipSummary {
     uint64_t fileBytes = 0;
     std::string camera, cfa, audio, codec;
     double black = 0, white = 0;
-    bool lensShading = false;
+    bool lensShading = false, preview = false;  // preview: embedded THMB picture
 
     static ClipSummary load(const std::string& path);
     std::vector<std::pair<std::string, std::string>> rows() const;
