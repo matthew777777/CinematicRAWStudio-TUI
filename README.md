@@ -1,143 +1,115 @@
-# Cinematic RAW Studio — TUI (`craw-tui`)
+# Cinematic RAW Studio — Terminal editor
 
-Terminal app to browse `.craw` takes and render them to edit-ready video or
-lossless CinemaDNG. Apache-2.0, written from scratch on the
-CinematicRAWStudio decoder; video encoding is done by FFmpeg (external
-process, must be on `PATH`).
+`craw-tui` is a terminal application for browsing CRAW recordings, previewing a developed frame, making a basic grade and exporting video or CinemaDNG.
+
+It is useful when you want to inspect or render a take without opening a full desktop editor. The program uses the shared [Decoder](https://github.com/matthew777777/CinematicRAWStudio-Decoder) for reading CRAW files. FFmpeg performs video encoding and must be available on your `PATH`.
+
+## Install
+
+For normal desktop use, install the complete toolset with the [shared installer](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/GETTING_STARTED.md). It builds this application together with the Encoder and Decoder.
+
+## Build from source
+
+Requirements:
+- CMake 3.20 or newer.
+- A C++20 compiler.
+- Git and network access on the first build, because CMake downloads FTXUI 6.1.9.
+- A sibling checkout of CinematicRAWStudio-Decoder.
+
+Expected layout:
 
 ```
-cmake -S . -B build -G Ninja && ninja -C build      # needs ../CinematicRAWStudio-Decoder
-./build/develop_tests
-./build/craw-tui ~/Movies/takes                      # or: craw-tui take.craw ...
+workspace/
+  CinematicRAWStudio-Decoder/
+  CinematicRAWStudio-TUI/
 ```
 
-Imports CRAW Balanced — Legacy, CRAW Live v1 — Legacy, CRAW Live,
-CRAW Compact — Legacy (IDs 1–4) and CRAW Live VL (ID 6) automatically; the codec stored in
-each frame selects the decoder. Rebuild after updating the sibling decoder
-to pick up its WAV export fixes. CinemaDNG audio exports use integer PCM
-(16-bit source stays 16-bit; float becomes 24-bit) with Broadcast WAV
-timecode. In Resolve, place video and WAV at the same timeline start;
-the automatic audio synchronization dialog has crashed with these takes.
-
-## Easy install: Mac, Linux and Windows
-
-Install the complete toolset once with the
-[shared installer](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/GETTING_STARTED.md).
-It fetches the sibling repos and dependencies automatically.
-
-Mac/Linux:
+Build and test:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/matthew777777/CinematicRAWStudio-Spec/main/scripts/install.sh | bash
+cmake -S CinematicRAWStudio-TUI -B build -G Ninja
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
-Windows PowerShell:
+If the Decoder checkout is elsewhere, pass `-DCRAW_DECODER_DIR=/path/to/CinematicRAWStudio-Decoder`.
 
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/matthew777777/CinematicRAWStudio-Spec/main/scripts/install.ps1)))
+## Open recordings
+
+Start the browser:
+
+```sh
+craw-tui ~/Movies/CRAW
 ```
 
-Open a new terminal, then use `craw` for the editor,
-`craw mount "take.craw"` for Resolve, `craw unmount` to close mounts,
-or `craw export "take.craw"` to save CinemaDNG and sound.
+Or open one or more recordings directly:
 
-
-## Interactive
-
-Browser (Enter opens folders, imports takes) · media pool (Space marks) ·
-truecolour preview of the selected take (half-block cells, developed in the
-background with the current look) · clip metadata · export settings or grade
-sliders · render queue with progress.
-
-| key | action |
-|-----|--------|
-| Enter | open folder / import take |
-| Tab | switch browser / media pool |
-| Space | mark take |
-| a / A | queue marked (or current) / all takes |
-| v (R) | render queue · x cancel |
-| c f g t | cycle codec, frame rate, gamut, transfer |
-| G | grade mode: exposure, temperature, tint, contrast, saturation, highlights, shadows, blacks (live preview; 0 resets) |
-| , . / < > | preview frame ±1 / ±10 % |
-| e / E | exposure −/+ ⅓ EV |
-| l y h | lens-shading correction, highlight clipping, half resolution |
-| b ? q | toggle browser, help, quit |
-
-## Headless
-
+```sh
+craw-tui take.craw
+craw-tui take-a.craw take-b.craw
 ```
+
+The browser lets you move between folders and takes, mark clips, inspect metadata and preview the current look. The preview is a terminal approximation, not a substitute for judging colour on a calibrated display.
+
+## Keyboard controls
+
+| Key | Action |
+|---|---|
+| `Enter` | Open a folder or import a take. |
+| `Tab` | Switch between browser and media pool. |
+| `Space` | Mark or unmark a take. |
+| `a` / `A` | Queue marked takes, or the current take; uppercase queues all takes. |
+| `v` / `R` | Open or render the queue. |
+| `x` | Cancel the active render. |
+| `c`, `f`, `g`, `t` | Change codec, frame rate, gamut or transfer function. |
+| `G` | Open grade controls. |
+| `,` / `.` | Move preview by one frame. |
+| `<` / `>` | Move preview by ten percent. |
+| `e` / `E` | Decrease or increase exposure by one third of a stop. |
+| `l` | Toggle lens-shading correction. |
+| `y` | Toggle highlight clipping display. |
+| `h` | Toggle half-resolution processing. |
+| `b` | Toggle the browser. |
+| `?` | Show help. |
+| `q` | Quit. |
+
+In grade mode, the available controls include exposure, temperature, tint, contrast, saturation, highlights, shadows and blacks. A value of zero resets the selected control.
+
+## Export from the command line
+
+Inspect a take and list available output profiles:
+
+```sh
 craw-tui info -f take.craw
-craw-tui export -f take.craw -F prores4444 -g sgamut3cine -t slog3 -o out/
 craw-tui profiles
 ```
 
-**Codecs** (shown when the FFmpeg build has the encoder): ProRes 4444,
-ProRes 422 HQ, DNxHR HQX, HEVC 10-bit (x265 / VideoToolbox), H.264
-(x264 / VideoToolbox), AV1 10-bit (SVT-AV1), CinemaDNG (lossless, no FFmpeg).
+Render a take:
 
-**Gamuts:** rec709, rec2020, p3d65, acescg (AP1), sgamut3cine, arriwg3.
-**Transfers:** rec709, srgb, linear, slog3, logc3 (EI 800), hlg, pq
-(scene 1.0 = 203 cd/m², BT.2408).
+```sh
+craw-tui export -f take.craw -F prores422hq -o exports/
+```
 
-## Development pipeline
+The exact output profile and options depend on the FFmpeg build. Available formats may include ProRes, DNxHR, HEVC, H.264 and AV1. CinemaDNG export is handled by the Decoder tools and does not require FFmpeg.
 
-Black/white levels (per-frame dynamic levels when recorded) → lens-shading
-gain map (LSHD chunk or inline map) → bilinear demosaic or 2×2 superpixel →
-white balance from AsShotNeutral with neutral highlight clipping →
-ForwardMatrix (or inverted ColorMatrix) to XYZ D50 → Bradford to the target
-white → target primaries → exposure → transfer → rgb48le into FFmpeg, with
-colour tags (primaries / transfer / matrix) on the output. Audio is muxed
-from the take (PCM 24-bit in .mov, AAC in .mp4).
+The renderer develops RAW frames using recorded black/white levels, optional lens-shading correction, demosaic, white balance and camera colour matrices before applying the selected output settings. Audio is read from the CRAW recording and muxed into the rendered output when supported by the selected container/codec.
 
-Export is pipelined: several frames decode and develop concurrently while
-frames stream to FFmpeg in order. Transfer curves use a table indexed by the
-float bit pattern (no log/pow per sample; PSNR ~78 dB vs exact). On an
-8-core Mac, 40 frames of 4080x2040 to ProRes 422 HQ take ~8 s, of which
-FFmpeg's encoder alone needs ~4 s.
+For Resolve workflows that need original CinemaDNG frames rather than a rendered grade, use `craw2dng` or `craw mount` from the Decoder toolset.
 
-## Lossless desktop compaction
+## Codec compatibility
 
-Codec IDs 1, 2 and 4 display as Legacy: they open as before but are deprecated. They identify
-compatible payload syntax, not an unconditional speed/size ranking. “Fast”
-predates the faster Live modes. See the
-[shared benchmark guide](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/BENCHMARKS.md)
-and [2026-10-30 comparison](https://github.com/matthew777777/CinematicRAWStudio-Spec/tree/main/results/comparison-20261030).
-Codec-only timings exclude development, grading, FFmpeg, mount and storage;
-they cannot predict complete TUI render or editing performance.
+The codec ID is stored per frame, so a take can contain frames encoded with different codecs. Current readers support IDs 1–6. Codec 6 (CRAW Live VL) is lossy; the decoded values are the values retained by the recording, not the original sensor samples. Legacy IDs 1, 2 and 4 remain readable but are deprecated.
 
-Run `craw compact in.craw out.craw` with the updated Spec desktop wrapper and
-Decoder/Encoder tools. Open the output in the TUI normally; browser, preview,
-CinemaDNG export and rendered exports use the shared decoder. Takes may contain
-both Compact and original-codec frames when keeping an original frame is smaller.
-Compaction preserves RAW samples, frame records and ancillary chunks. It is a
-desktop operation; Compact is substantially slower to encode and decode than
-Live v2. The phone recording codec is unchanged.
+See the shared [codec registry and benchmark notes](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/BENCHMARKS.md). Codec-only benchmark results do not predict the speed of a complete render, which also includes RAW development, grading, FFmpeg encoding and storage.
 
-Codec 6 (Live VL) is lossy: noise was rounded away when the take was recorded.
-CinemaDNG export and compaction keep the decoded samples exactly, but cannot
-restore the original ones.
+## Tests
 
+```sh
+ctest --test-dir build --output-on-failure
+```
 
-## Codec display names
+The test targets cover RAW development, compaction compatibility, RAW14 handling and Live VL behaviour.
 
-| ID | Display name | Historical names / aliases |
-|---:|---|---|
-| 1 | **CRAW Balanced — Legacy** (deprecated) | CRAW Balanced, CRAW-Fast, Fast |
-| 2 | **CRAW Live v1 — Legacy** (deprecated) | CRAW-Live, CRAW-Live v1, Live v1 |
-| 3 | **CRAW Live** | CRAW-Live v2, Live v2 |
-| 4 | **CRAW Compact — Legacy** (deprecated) | CRAW-Compact, Compact — Offline, Desktop Compact |
-| 5 | **CRAW Dense** | — |
-| 6 | **CRAW Live VL — Visually Lossless** (lossy) | — |
+## License
 
-These are display names. Codec IDs, encoded bytes, saved numeric preferences
-and legacy metadata strings retain their existing meanings. Existing recordings
-are not rewritten. Historical benchmark reports keep their original labels;
-use the IDs to match them to this table. New recordings use Live, Dense or Live VL.
-Deprecated codecs stay readable for good; another codec beats each of them (see
-the Spec's BENCHMARKS.md).
-
-
-DCG/DSG RAW14 takes use the encoded payload depth and per-frame dynamic levels
-through the shared Decoder `Clip` path. The `dcg14` test checks codecs 1–4,
-original low bits, dynamic calibration and exact packed CinemaDNG export with
-stale 10-bit container metadata. Use the matching updated Decoder checkout.
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
