@@ -344,61 +344,152 @@ void develop(const tools::RawFrame& raw, const tools::ClipInfo& info, const Deve
             }
         });
     } else {
-        // Bilinear: own sample for its colour, mean of same-colour 3x3 neighbours
-        // otherwise. Offsets per cell position are precomputed; borders clamp.
-        struct Taps { int own; int n[3]; int off[3][8]; };
-        Taps taps[4];
-        for (int pos = 0; pos < 4; ++pos) {
-            Taps& t = taps[pos];
-            t.own = colour[pos];
-            t.n[0] = t.n[1] = t.n[2] = 0;
-            const int py = pos >> 1, px = pos & 1;
-            for (int dy = -1; dy <= 1; ++dy)
-                for (int dx = -1; dx <= 1; ++dx) {
-                    if (!dx && !dy) continue;
-                    const int c = colour[((py + dy) & 1) * 2 + ((px + dx) & 1)];
-                    t.off[c][t.n[c]++] = dy * static_cast<int>(W) + dx;
-                }
-        }
-        auto pixelAt = [&](uint32_t x, uint32_t y, double v[3]) {
-            double sum[3] = {0, 0, 0};
-            int n[3] = {0, 0, 0};
-            for (int dy = -1; dy <= 1; ++dy) {
-                const int yy = std::clamp(static_cast<int>(y) + dy, 0, static_cast<int>(H) - 1);
-                for (int dx = -1; dx <= 1; ++dx) {
-                    if (!dx && !dy) continue;
-                    const int xx = std::clamp(static_cast<int>(x) + dx, 0, static_cast<int>(W) - 1);
-                    const int c = colour[(yy & 1) * 2 + (xx & 1)];
-                    sum[c] += cfa[size_t(yy) * W + xx];
-                    ++n[c];
-                }
+        // DualGreen demosaic: CPU port of the RawLens GPU passes pinned in
+        // CinematicRAWStudio-Android (third_party/dualgreen-reference,
+        // RawLens commit 4b275b12, GPL-3.0-or-later): vf_dualgreen (green),
+        // vf_dg_moire (8x8-block colour-moire guard) and dgRgb from
+        // vf_mhcyuv (colour by local ratios on the DualGreen green plane).
+        // The GPU tile/window machinery is dropped; the maths and the
+        // phase-preserving mirrored taps are the same.
+        for (float& v : cfa) v = std::clamp(v, 0.f, 1.f);  // shader decode() clamp
+        const int Wi = static_cast<int>(W), Hi = static_cast<int>(H);
+        auto mir = [](int i, int n) {
+            if (n <= 1) return 0;
+            while (i < 0 || i >= n) {
+                if (i < 0) i = -i;
+                if (i >= n) i = 2 * n - 2 - i;
             }
-            for (int c = 0; c < 3; ++c) v[c] = n[c] ? sum[c] / n[c] : 0;
-            v[colour[(y & 1) * 2 + (x & 1)]] = cfa[size_t(y) * W + x];
+            return i;
         };
+        auto tap = [&](int x, int y) { return cfa[size_t(mir(y, Hi)) * W + mir(x, Wi)]; };
+        auto hrow = [&](int x, int y) { return 0.5f * (tap(x - 1, y) + tap(x + 1, y)) + tap(x, y); };
+        auto hpV = [&](int x, int y) {
+            const float d = tap(x, y - 2) + tap(x, y + 2) - 2 * tap(x, y);
+            return d * d;
+        };
+        auto hpH = [&](int x, int y) {
+            const float d = tap(x - 2, y) + tap(x + 2, y) - 2 * tap(x, y);
+            return d * d;
+        };
+        // Ratio-corrected, V/H-discriminated green at an R/B site.
+        auto edgeGreen = [&](int x, int y) {
+            const float vs = std::max(1e-10f, hpV(x, y - 1) + hpV(x, y) + hpV(x, y + 1));
+            const float hs = std::max(1e-10f, hpH(x - 1, y) + hpH(x, y) + hpH(x + 1, y));
+            const float vh = vs / (vs + hs);
+            const float h_1 = hrow(x, y - 1), h1 = hrow(x, y + 1), h0 = hrow(x, y);
+            const float L = 0.5f * (h_1 + h1) + h0;
+            const float Ln = 0.5f * (hrow(x, y - 3) + h_1) + hrow(x, y - 2);
+            const float Ls = 0.5f * (h1 + hrow(x, y + 3)) + hrow(x, y + 2);
+            const float Lw = 0.5f * (hrow(x - 2, y - 1) + hrow(x - 2, y + 1)) + hrow(x - 2, y);
+            const float Le = 0.5f * (hrow(x + 2, y - 1) + hrow(x + 2, y + 1)) + hrow(x + 2, y);
+            const float L2 = 2 * L;
+            const float ne = tap(x, y - 1) * L2 / (1e-5f + L + Ln);
+            const float se = tap(x, y + 1) * L2 / (1e-5f + L + Ls);
+            const float we = tap(x - 1, y) * L2 / (1e-5f + L + Lw);
+            const float ee = tap(x + 1, y) * L2 / (1e-5f + L + Le);
+            return std::clamp(vh * 0.5f * (we + ee) + (1 - vh) * 0.5f * (ne + se), 0.f, 1.f);
+        };
+        // Pass 1: green plane (ge at R/B sites, raw green at G sites).
+        std::vector<float> green(size_t(W) * H);
+        parallelRows(H, [&](uint32_t y) {
+            for (uint32_t x = 0; x < W; ++x) {
+                const int xi = static_cast<int>(x), yi = static_cast<int>(y);
+                green[size_t(y) * W + x] = colour[(yi & 1) * 2 + (xi & 1)] == 1 ? tap(xi, yi) : edgeGreen(xi, yi);
+            }
+        });
+        // Pass 2a: guard detector sums per 8x8 block over its interior cells
+        // (border cells add nothing, as in vf_dualgreen). The flag comes
+        // from the block's top-left cell only.
+        const int bw = (Wi + 7) / 8, bh = (Hi + 7) / 8;
+        struct BlockSum { float r = 0, g4r = 0, b = 0, g4b = 0; bool flag = false; };
+        std::vector<BlockSum> sums(size_t(bw) * bh);
+        auto g4 = [&](int x, int y) { return 0.25f * ((tap(x, y - 1) + tap(x, y + 1)) + (tap(x - 1, y) + tap(x + 1, y))); };
+        auto rho = [&](int x, int y) { return (tap(x, y) + 0.002f) / (g4(x, y) + 0.002f); };
+        auto lap = [&](int x, int y) {
+            return std::abs(rho(x, y) - 0.25f * ((rho(x, y - 2) + rho(x, y + 2)) + (rho(x - 2, y) + rho(x + 2, y))));
+        };
+        for (int by = 0; by < bh; ++by)
+            for (int bx = 0; bx < bw; ++bx) {
+                BlockSum& bs = sums[size_t(by) * bw + bx];
+                for (int cy = by * 8; cy < std::min(by * 8 + 8, Hi); cy += 2)
+                    for (int cx = bx * 8; cx < std::min(bx * 8 + 8, Wi); cx += 2) {
+                        if (!(cx >= 4 && cx + 5 < Wi && cy >= 3 && cy + 4 < Hi)) continue;
+                        // The cell's R/B sites: main diagonal, or the
+                        // anti-diagonal when the cell origin is a G site.
+                        const bool anti = colour[(cy & 1) * 2 + (cx & 1)] == 1;
+                        const int sx[2] = {cx + (anti ? 1 : 0), cx + (anti ? 0 : 1)};
+                        const int sy[2] = {cy, cy + 1};
+                        for (int k = 0; k < 2; ++k) {
+                            const float c = tap(sx[k], sy[k]), g = g4(sx[k], sy[k]);
+                            if (colour[(sy[k] & 1) * 2 + (sx[k] & 1)] == 0) { bs.r += c; bs.g4r += g; }
+                            else { bs.b += c; bs.g4b += g; }
+                        }
+                        if (cx == bx * 8 && cy == by * 8) {
+                            const float lvl = 0.25f * ((tap(cx, cy) + tap(cx + 1, cy)) + (tap(cx, cy + 1) + tap(cx + 1, cy + 1))) + 0.002f;
+                            const float hf = (std::abs(green[size_t(sy[0]) * W + sx[0]] - g4(sx[0], sy[0])) +
+                                              std::abs(green[size_t(sy[1]) * W + sx[1]] - g4(sx[1], sy[1]))) / lvl;
+                            bs.flag = (lap(sx[0], sy[0]) + lap(sx[1], sy[1])) * hf / (hf + 0.1f) > 0.08f;
+                        }
+                    }
+            }
+        // Pass 2b: area pass (vf_dg_moire): density over 7x7 blocks (edge
+        // replicated), neighbourhood ratio over 3x3 blocks.
+        struct Guard { float mR = 1, mB = 1, k = 1; };
+        std::vector<Guard> guard(size_t(bw) * bh);
+        for (int by = 0; by < bh; ++by)
+            for (int bx = 0; bx < bw; ++bx) {
+                float sf = 0, sr = 0, sg4r = 0, sb = 0, sg4b = 0;
+                for (int dy = -3; dy <= 3; ++dy)
+                    for (int dx = -3; dx <= 3; ++dx) {
+                        const BlockSum& s = sums[size_t(std::clamp(by + dy, 0, bh - 1)) * bw + std::clamp(bx + dx, 0, bw - 1)];
+                        sf += s.flag ? 1.f : 0.f;
+                        if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
+                            sr += s.r; sg4r += std::abs(s.g4r); sb += s.b; sg4b += s.g4b;
+                        }
+                    }
+                const float dens = sf / 49.f;
+                const float nC = 144.f;  // 3x3 blocks x 16 sites per block
+                Guard& gd = guard[size_t(by) * bw + bx];
+                gd.k = 1 / (1 + 4 * dens * dens);
+                gd.mR = (sr + nC * 0.002f) / (sg4r + nC * 0.002f);
+                gd.mB = (sb + nC * 0.002f) / (sg4b + nC * 0.002f);
+            }
+        // Pass 3: colour by local ratios on the green plane (dgRgb) with
+        // the moire guard blended at unchanged luma, clamped as in the
+        // Android camera pass before colour conversion here.
         parallelRows(H, [&](uint32_t y) {
             uint16_t* out = &rgb[size_t(y) * W * 3];
-            double v[3];
-            if (y == 0 || y + 1 >= H) {
-                for (uint32_t x = 0; x < W; ++x) { pixelAt(x, y, v); finish(v[0], v[1], v[2], out + 3 * x); }
-                return;
-            }
-            pixelAt(0, y, v);
-            finish(v[0], v[1], v[2], out);
-            const float* row = cfa.data() + size_t(y) * W;
-            for (uint32_t x = 1; x + 1 < W; ++x) {
-                const Taps& t = taps[(y & 1) * 2 + (x & 1)];
-                const float* p = row + x;
-                for (int c = 0; c < 3; ++c) {
-                    if (c == t.own) { v[c] = *p; continue; }
-                    float acc = 0;
-                    for (int k = 0; k < t.n[c]; ++k) acc += p[t.off[c][k]];
-                    v[c] = acc / t.n[c];
+            struct Pair { float s, g; };
+            for (uint32_t x = 0; x < W; ++x) {
+                const int xi = static_cast<int>(x), yi = static_cast<int>(y);
+                auto pair = [&](int sx, int sy) {
+                    return Pair{tap(sx, sy), green[size_t(mir(sy, Hi)) * W + mir(sx, Wi)]};
+                };
+                auto add = [](Pair a, Pair b) { return Pair{a.s + b.s, a.g + b.g}; };
+                auto scaled = [](Pair p, float f) { return Pair{p.s * f, p.g * f}; };
+                const Pair pS = pair(xi, yi);
+                const Pair pH = add(pair(xi - 1, yi), pair(xi + 1, yi));
+                const Pair pV = add(pair(xi, yi - 1), pair(xi, yi + 1));
+                const Pair pX = add(add(pair(xi - 1, yi - 1), pair(xi + 1, yi - 1)), add(pair(xi - 1, yi + 1), pair(xi + 1, yi + 1)));
+                const int col = colour[(yi & 1) * 2 + (xi & 1)];
+                const bool redEW = colour[(yi & 1) * 2 + ((xi + 1) & 1)] == 0;  // G site: R left/right?
+                const Pair pr = col == 0 ? pS : col == 2 ? scaled(pX, 0.25f) : scaled(redEW ? pH : pV, 0.5f);
+                const Pair pb = col == 2 ? pS : col == 0 ? scaled(pX, 0.25f) : scaled(redEW ? pV : pH, 0.5f);
+                const float g = pS.g, gn = g + 0.002f;
+                float r = gn * (pr.s + 0.002f) / (pr.g + 0.002f) - 0.002f;
+                float gg = g;
+                float b = gn * (pb.s + 0.002f) / (pb.g + 0.002f) - 0.002f;
+                const Guard& gd = guard[size_t(mir(yi, Hi) >> 3) * bw + (mir(xi, Wi) >> 3)];
+                if (gd.k < 0.999f) {
+                    const float lr = 0.2126f * r + 0.7152f * gg + 0.0722f * b;
+                    const float lt = 0.2126f * gd.mR + 0.7152f + 0.0722f * gd.mB;
+                    const float sc = lr / std::max(lt, 1e-6f);
+                    r = gd.mR * sc * (1 - gd.k) + r * gd.k;
+                    gg = sc * (1 - gd.k) + gg * gd.k;
+                    b = gd.mB * sc * (1 - gd.k) + b * gd.k;
                 }
-                finish(v[0], v[1], v[2], out + 3 * x);
+                finish(std::clamp(r, 0.f, 4.f), std::clamp(gg, 0.f, 4.f), std::clamp(b, 0.f, 4.f), out + 3 * x);
             }
-            pixelAt(W - 1, y, v);
-            finish(v[0], v[1], v[2], out + 3 * (W - 1));
         });
     }
 }

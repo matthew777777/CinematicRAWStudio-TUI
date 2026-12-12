@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "Develop.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -64,6 +65,98 @@ int main() {
     ok = true;
     for (size_t i = 0; i < rgb.size(); i += 3) ok &= near(rgb[i], rgb[i + 1], 300) && near(rgb[i + 1], rgb[i + 2], 300);
     check(ok, "clipped highlights stay neutral");
+
+    // DualGreen demosaic. Colour of each cell position per Bayer phase.
+    static const int kPhaseColour[4][4] = {{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}};
+    {
+        // A constant colour frame develops to the same colour at every pixel
+        // (borders included), in all four Bayer phases.
+        const double level[3] = {0.62, 0.31, 0.47};
+        for (int phase = 0; phase < 4; ++phase) {
+            craw::tools::RawFrame f;
+            f.width = 32; f.height = 24; f.cfa = phase; f.black = {64, 64, 64, 64}; f.white = 1023;
+            f.neutral = {0.5, 1.0, 0.7};
+            f.pixels.resize(32 * 24);
+            for (uint32_t y = 0; y < 24; ++y)
+                for (uint32_t x = 0; x < 32; ++x) {
+                    const int c = kPhaseColour[phase][(y & 1) * 2 + (x & 1)];
+                    f.pixels[y * 32 + x] = static_cast<uint16_t>(64 + f.neutral[c] * level[c] * (1023 - 64) + 0.5);
+                }
+            std::vector<uint16_t> out;
+            uint32_t ow = 0, oh = 0;
+            develop(f, info, s, out, ow, oh, 2);
+            bool flat = ow == 32 && oh == 24;
+            for (int c = 0; c < 3; ++c) {
+                uint16_t lo = out[c], hi = out[c];
+                for (size_t i = c; i < out.size(); i += 3) { lo = std::min(lo, out[i]); hi = std::max(hi, out[i]); }
+                flat &= hi - lo <= 300;
+            }
+            char what[64];
+            std::snprintf(what, sizeof what, "DualGreen: constant colour is flat in Bayer phase %d", phase);
+            check(flat, what);
+        }
+    }
+    {
+        // A smooth scene of known colour: the reconstruction (through the
+        // known camera->target matrix) tracks the truth in the interior.
+        craw::tools::ClipInfo idInfo;
+        idInfo.forwardMatrix1 = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        const Mat3 m = cameraToTarget(idInfo, {1, 1, 1}, Gamut::Rec709);
+        auto truth = [](uint32_t x, uint32_t y, double t[3]) {
+            t[0] = 0.5 + 0.28 * std::sin(x * 0.11 + 1.0) * std::cos(y * 0.09);
+            t[1] = 0.45 + 0.22 * std::cos((x + y) * 0.07);
+            t[2] = 0.40 + 0.26 * std::sin(y * 0.13 - x * 0.05);
+        };
+        craw::tools::RawFrame f;
+        f.width = 64; f.height = 48; f.cfa = 0; f.black = {0, 0, 0, 0}; f.white = 65535; f.neutral = {1, 1, 1};
+        f.pixels.resize(64 * 48);
+        for (uint32_t y = 0; y < 48; ++y)
+            for (uint32_t x = 0; x < 64; ++x) {
+                double t[3];
+                truth(x, y, t);
+                const int c = kPhaseColour[0][(y & 1) * 2 + (x & 1)];
+                f.pixels[y * 64 + x] = static_cast<uint16_t>(t[c] * 65535 + 0.5);
+            }
+        std::vector<uint16_t> out;
+        uint32_t ow = 0, oh = 0;
+        develop(f, idInfo, s, out, ow, oh, 2);
+        double maxErr = 0;
+        for (uint32_t y = 4; y + 4 < 48; ++y)
+            for (uint32_t x = 4; x + 4 < 64; ++x) {
+                double t[3];
+                truth(x, y, t);
+                for (int c = 0; c < 3; ++c) {
+                    const double expected = std::clamp(m[c * 3] * t[0] + m[c * 3 + 1] * t[1] + m[c * 3 + 2] * t[2], 0.0, 1.0);
+                    maxErr = std::max(maxErr, std::abs(out[(size_t(y) * 64 + x) * 3 + c] / 65535.0 - expected));
+                }
+            }
+        check(maxErr < 0.02, "DualGreen tracks a smooth known-colour scene");
+    }
+    {
+        // Moire guard: fine grey stripes (period 4 px, above the R/B lattice
+        // rate) stay neutral in the interior instead of false colour.
+        craw::tools::RawFrame f;
+        f.width = 48; f.height = 40; f.cfa = 0; f.black = {64, 64, 64, 64}; f.white = 1023;
+        f.neutral = {0.5, 1.0, 0.7};
+        f.pixels.resize(48 * 40);
+        for (uint32_t y = 0; y < 40; ++y)
+            for (uint32_t x = 0; x < 48; ++x) {
+                const int c = kPhaseColour[0][(y & 1) * 2 + (x & 1)];
+                const double v = x % 4 < 2 ? 0.8 : 0.2;
+                f.pixels[y * 48 + x] = static_cast<uint16_t>(64 + f.neutral[c] * v * (1023 - 64) + 0.5);
+            }
+        std::vector<uint16_t> out;
+        uint32_t ow = 0, oh = 0;
+        develop(f, info, s, out, ow, oh, 2);
+        bool neutral = ow == 48 && oh == 40;
+        for (uint32_t y = 8; y + 8 < 40; ++y)
+            for (uint32_t x = 8; x + 8 < 48; ++x) {
+                const uint16_t* p = &out[(size_t(y) * 48 + x) * 3];
+                const uint16_t hi = std::max({p[0], p[1], p[2]}), lo = std::min({p[0], p[1], p[2]});
+                neutral &= hi - lo <= 655;
+            }
+        check(neutral, "DualGreen moire guard keeps fine grey stripes neutral");
+    }
     s.halfResolution = true;
     develop(raw, info, s, rgb, w, h, 2);
     check(w == 4 && h == 4 && rgb.size() == 48, "half resolution is 2x2 superpixel");
