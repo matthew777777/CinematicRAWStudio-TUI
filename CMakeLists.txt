@@ -8,6 +8,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
+if(MSVC)
+    # Sources are UTF-8 (codec names, decoder sources built here); without
+    # this MSVC reads them in the ANSI code page and mojibakes those strings.
+    # Directory-wide so the tests' expected strings get the same encoding.
+    add_compile_options(/utf-8)
+endif()
 
 set(CRAW_DECODER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../CinematicRAWStudio-Decoder"
     CACHE PATH "CinematicRAWStudio-Decoder checkout")
@@ -34,7 +40,7 @@ add_library(craw_develop STATIC
 target_include_directories(craw_develop PUBLIC src ${CRAW_DECODER_DIR}/include ${CRAW_DECODER_DIR}/tools)
 target_link_libraries(craw_develop PUBLIC Threads::Threads)
 if(MSVC)
-    target_compile_options(craw_develop PRIVATE /W4 /utf-8)
+    target_compile_options(craw_develop PRIVATE /W4)
     target_compile_definitions(craw_develop PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
 else()
     target_compile_options(craw_develop PRIVATE -Wall -Wextra)
@@ -64,9 +70,6 @@ if(CRAW_BUILD_TESTS)
     target_include_directories(live_vl_tests PRIVATE ${CRAW_DECODER_DIR}/src)
     target_compile_definitions(live_vl_tests PRIVATE CRAW_VECTORS_DIR="${CRAW_DECODER_DIR}/../CinematicRAWStudio-Spec/vectors")
     add_test(NAME live_vl COMMAND live_vl_tests)
-endif()
-if(MSVC)
-    target_compile_options(craw-tui PRIVATE /utf-8)
 endif()
 
 install(TARGETS craw-tui)
