@@ -90,7 +90,7 @@ Render a take:
 craw-tui export -f take.craw -F prores422hq -o exports/
 ```
 
-The exact output profile and options depend on the FFmpeg build. Available formats may include ProRes, DNxHR, HEVC, H.264 and AV1. CinemaDNG export is handled by the Decoder tools and does not require FFmpeg.
+The exact output profile and options depend on the FFmpeg build. Available formats may include ProRes, DNxHR, HEVC, H.264 and AV1. On Windows, hardware-encode profiles appear when FFmpeg provides the encoder and a one-frame test encode succeeds on the machine's GPU: AMD AMF (`av1_amf` needs an RDNA3-class part, e.g. Ryzen 7040/8040 APUs) and NVIDIA NVENC. macOS offers VideoToolbox profiles the same way. Demosaic and colour conversion stay on the CPU either way. CinemaDNG export is handled by the Decoder tools and does not require FFmpeg.
 
 The renderer develops RAW frames using recorded black/white levels, optional lens-shading correction, demosaic, white balance and camera colour matrices before applying the selected output settings. Audio is read from the CRAW recording and muxed into the rendered output when supported by the selected container/codec.
 

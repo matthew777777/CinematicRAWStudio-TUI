@@ -9,6 +9,7 @@
 #include <deque>
 #include <filesystem>
 #include <future>
+#include <map>
 #include <memory>
 #include <thread>
 
@@ -26,6 +27,24 @@ std::string capture(const std::string& cmd) {
         process::close(p);
     }
     return out;
+}
+
+// An encoder compiled into FFmpeg is not proof the device exists (av1_amf on
+// a pre-RDNA3 AMD part, nvenc without an NVIDIA driver, ...). Proving it
+// takes one encoded frame, cached per profile for the process lifetime.
+bool encoderProbe(const CodecProfile& p) {
+    static std::map<std::string, bool> cache;
+    if (const auto it = cache.find(p.id); it != cache.end()) return it->second;
+    const std::string cmd = "ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=black:s=256x256:r=1 -frames:v 1 -c:v " +
+                            std::string(p.encoder) + " " + p.args + " -pix_fmt " + p.pixfmt + " -f null -";
+    bool ok = false;
+    if (std::FILE* pipe = process::open(cmd, false)) {
+        char buf[4096];
+        while (std::fread(buf, 1, sizeof buf, pipe)) {}
+        ok = process::close(pipe) == 0;
+    }
+    cache.emplace(p.id, ok);
+    return ok;
 }
 
 // FFmpeg colour tags for the chosen gamut/transfer; empty when FFmpeg has no name for it.
@@ -64,10 +83,16 @@ const std::vector<CodecProfile>& codecProfiles() {
         {"prores422hq", "ProRes 422 HQ", ".mov", "prores_ks", "-profile:v 3 -vendor apl0", "yuv422p10le", "-c:a pcm_s24le"},
         {"dnxhr_hqx", "DNxHR HQX 10-bit", ".mov", "dnxhd", "-profile:v dnxhr_hqx", "yuv422p10le", "-c:a pcm_s24le"},
         {"hevc10", "HEVC 10-bit (x265)", ".mov", "libx265", "-crf 14 -preset medium -tag:v hvc1", "yuv420p10le", "-c:a aac -b:a 320k"},
-        {"hevc10_vt", "HEVC 10-bit (VideoToolbox)", ".mov", "hevc_videotoolbox", "-profile:v main10 -q:v 75 -tag:v hvc1", "p010le", "-c:a aac -b:a 320k"},
+        {"hevc10_vt", "HEVC 10-bit (VideoToolbox)", ".mov", "hevc_videotoolbox", "-profile:v main10 -q:v 75 -tag:v hvc1", "p010le", "-c:a aac -b:a 320k", true},
+        {"hevc10_amf", "HEVC 10-bit (AMD AMF)", ".mp4", "hevc_amf", "-usage transcoding -quality quality -rc cqp -qp_i 20 -qp_p 20 -tag:v hvc1", "p010le", "-c:a aac -b:a 320k", true},
+        {"hevc10_nvenc", "HEVC 10-bit (NVENC)", ".mp4", "hevc_nvenc", "-preset p4 -rc vbr -cq 19 -b:v 0 -tag:v hvc1", "p010le", "-c:a aac -b:a 320k", true},
         {"h264", "H.264 8-bit (x264)", ".mp4", "libx264", "-crf 14 -preset medium", "yuv420p", "-c:a aac -b:a 320k"},
-        {"h264_vt", "H.264 (VideoToolbox)", ".mp4", "h264_videotoolbox", "-q:v 75", "yuv420p", "-c:a aac -b:a 320k"},
+        {"h264_vt", "H.264 (VideoToolbox)", ".mp4", "h264_videotoolbox", "-q:v 75", "yuv420p", "-c:a aac -b:a 320k", true},
+        {"h264_amf", "H.264 (AMD AMF)", ".mp4", "h264_amf", "-usage transcoding -quality quality -rc cqp -qp_i 20 -qp_p 20 -qp_b 20", "yuv420p", "-c:a aac -b:a 320k", true},
+        {"h264_nvenc", "H.264 (NVENC)", ".mp4", "h264_nvenc", "-preset p4 -rc vbr -cq 18 -b:v 0", "yuv420p", "-c:a aac -b:a 320k", true},
         {"av1", "AV1 10-bit (SVT-AV1)", ".mp4", "libsvtav1", "-crf 22 -preset 6", "yuv420p10le", "-c:a aac -b:a 320k"},
+        {"av1_amf", "AV1 10-bit (AMD AMF)", ".mp4", "av1_amf", "-usage transcoding -quality high_quality -rc cqp -qp_i 90 -qp_p 90 -qp_b 90", "p010le", "-c:a aac -b:a 320k", true},
+        {"av1_nvenc", "AV1 10-bit (NVENC)", ".mp4", "av1_nvenc", "-preset p4 -rc vbr -cq 19 -b:v 0", "p010le", "-c:a aac -b:a 320k", true},
         {"cinemadng", "CinemaDNG (lossless)", "", "", "", "", ""},
     };
     return p;
@@ -84,8 +109,12 @@ bool ffmpegAvailable() { return capture("ffmpeg -version").find("ffmpeg version"
 std::vector<const CodecProfile*> availableProfiles() {
     static const std::string encoders = ffmpegAvailable() ? capture("ffmpeg -hide_banner -encoders") : "";
     std::vector<const CodecProfile*> out;
-    for (const auto& p : codecProfiles())
-        if (!*p.encoder || encoders.find(std::string(" ") + p.encoder + " ") != std::string::npos) out.push_back(&p);
+    for (const auto& p : codecProfiles()) {
+        if (!*p.encoder) { out.push_back(&p); continue; }  // CinemaDNG
+        if (encoders.find(std::string(" ") + p.encoder + " ") == std::string::npos) continue;
+        if (p.hardware && !encoderProbe(p)) continue;  // compiled in, but no working device here
+        out.push_back(&p);
+    }
     return out;
 }
 
@@ -96,6 +125,9 @@ ExportResult runExport(const ExportOptions& o, const std::function<void(size_t, 
     const unsigned threads = o.threads ? o.threads : std::max(1u, std::thread::hardware_concurrency());
     try {
         if (!o.profile) throw std::runtime_error("no codec profile");
+        if (o.profile->hardware && !encoderProbe(*o.profile))
+            throw std::runtime_error(std::string("hardware encoder '") + o.profile->encoder +
+                                     "' unavailable on this system; choose a software profile or install/update the GPU driver");
         const tools::Clip clip(o.input);
         const std::string stem = fs::path(o.input).stem().string();
         fs::create_directories(o.outputDir);
