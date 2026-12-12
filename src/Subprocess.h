@@ -3,17 +3,27 @@
 #include <cstdio>
 #include <string>
 #ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <fcntl.h>
-#include <io.h>
+// Standard headers first: windows.h defines macros that can break them.
+// <thread> is included explicitly because MSVC's <mutex> uses std::thread /
+// std::this_thread. This file must not be named Process.h: MSVC's <thread>
+// does #include <process.h> for the CRT header, and a project header of that
+// name in this directory (on the include path, case-insensitive filesystem)
+// shadows it and breaks <mutex>/<thread> (errors C2039/C2653 in <mutex>).
 #include <cerrno>
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <vector>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 namespace craw::tui::process {
