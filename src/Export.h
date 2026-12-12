@@ -21,11 +21,13 @@ struct CodecProfile {
     const char* args;       // extra FFmpeg output args
     const char* pixfmt;
     const char* audio;      // FFmpeg audio codec args
+    bool hardware = false;  // needs a working GPU device/driver, not just the encoder in the FFmpeg build
 };
 
 const std::vector<CodecProfile>& codecProfiles();
 const CodecProfile* findProfile(const std::string& id);
-// Profiles whose encoder this FFmpeg build provides (CinemaDNG always).
+// Profiles whose encoder this FFmpeg build provides and, for hardware
+// profiles, whose device a one-frame test encode can initialise (CinemaDNG always).
 std::vector<const CodecProfile*> availableProfiles();
 bool ffmpegAvailable();
 
