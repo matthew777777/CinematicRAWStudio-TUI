@@ -3,3 +3,8 @@ Copyright 2026 The Cinematic RAW Studio Authors
 
 Licensed under the Apache License, Version 2.0.
 Uses FTXUI (MIT, Arthur Sonzogni) and, at runtime, FFmpeg (LGPL/GPL, external process).
+The full-resolution demosaic in src/Develop.cpp is a CPU port of DualGreen
+from RawLens (GPL-3.0-or-later; pinned GPU shaders in
+CinematicRAWStudio-Android's third_party/dualgreen-reference, RawLens
+commit 4b275b122083b6746e84d9c241ca92d46048f6ab), included by the same
+author with attribution.

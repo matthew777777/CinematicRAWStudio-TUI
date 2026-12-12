@@ -285,7 +285,7 @@ int runTui(const std::string& startDir, const std::vector<std::string>& preload,
             hbox({text("exposure [e/E] "), text(ev) | bold}),
             hbox({text("lens corr  [l] "), text(dev.lensCorrection ? "on" : "off") | bold}),
             hbox({text("highlights [y] "), text(dev.clipHighlights ? "neutral clip" : "raw") | bold}),
-            hbox({text("resolution [h] "), text(dev.halfResolution ? "half (2x2 superpixel)" : "full (bilinear)") | bold}),
+            hbox({text("resolution [h] "), text(dev.halfResolution ? "half (2x2 superpixel)" : "full (DualGreen)") | bold}),
             hbox({text("output         "), text(outDir) | dim}),
         });
     };

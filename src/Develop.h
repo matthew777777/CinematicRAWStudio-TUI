@@ -29,7 +29,7 @@ struct DevelopSettings {
     double exposureEv = 0;
     bool lensCorrection = true;     // apply the recorded lens-shading map
     bool clipHighlights = true;     // neutral (white) clipped highlights instead of colour casts
-    bool halfResolution = false;    // 2x2 superpixel instead of bilinear demosaic
+    bool halfResolution = false;    // 2x2 superpixel instead of DualGreen demosaic
     double blackOverride = -1;      // < 0: use recorded levels
     double whiteOverride = -1;
 
