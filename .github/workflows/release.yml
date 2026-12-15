@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds CRAW TUI and the decoder tools for Windows, macOS and Linux, runs the
+# TUI and decoder tests on each, and attaches the packages to a DRAFT release.
+# Nothing is published: review the draft on GitHub and publish it by hand.
+#
+# Run: Actions > Release > Run workflow (version, e.g. v0.1.0), or push a tag v*.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, e.g. v0.1.0"
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2022 }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x64, os: macos-15-intel }
+          - { name: linux-x64, os: ubuntu-22.04 }  # older glibc: runs on more distributions
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.3"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check version
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "version must look like v0.1.0, got '$VERSION'"; exit 1; }
+      # The four repositories side by side, as the desktop installer lays them out.
+      - uses: actions/checkout@v4
+        with: { path: CinematicRAWStudio-TUI }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Decoder", path: CinematicRAWStudio-Decoder }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Encoder", path: CinematicRAWStudio-Encoder }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Spec", path: CinematicRAWStudio-Spec }
+
+      - name: Configure
+        run: |
+          common=(-DCMAKE_BUILD_TYPE=Release -DCRAW_BUILD_TESTS=ON)
+          case "${{ runner.os }}" in
+            # Static C++ runtime: no Visual C++ redistributable needed.
+            Windows) common+=(-A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded) ;;
+            Linux) common+=("-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc") ;;
+          esac
+          cmake -S CinematicRAWStudio-TUI -B build/tui "${common[@]}"
+          cmake -S CinematicRAWStudio-Decoder -B build/decoder "${common[@]}" -DCRAW_BUILD_MOUNT=OFF
+
+      - name: Build
+        run: |
+          cmake --build build/tui --config Release --parallel 4
+          cmake --build build/decoder --config Release --parallel 4
+
+      - name: Test
+        run: |
+          ctest --test-dir build/tui -C Release --output-on-failure
+          ctest --test-dir build/decoder -C Release --output-on-failure
+
+      - name: Package
+        run: |
+          pkg="craw-tui-$VERSION-${{ matrix.name }}"
+          mkdir -p "dist/$pkg"
+          exe=""; [ "${{ runner.os }}" = Windows ] && exe=.exe
+          bin() { if [ -f "$1/Release/$2$exe" ]; then echo "$1/Release/$2$exe"; else echo "$1/$2$exe"; fi; }
+          cp "$(bin build/tui craw-tui)" "dist/$pkg/"
+          for t in craw_dec craw2dng craw_compact; do cp "$(bin build/decoder $t)" "dist/$pkg/"; done
+          cp CinematicRAWStudio-TUI/LICENSE CinematicRAWStudio-TUI/NOTICE "dist/$pkg/"
+          cp build/tui/_deps/ftxui-src/LICENSE "dist/$pkg/LICENSE-FTXUI.txt"   # MIT: ships with the binary
+          sed "s/@VERSION@/$VERSION/g" CinematicRAWStudio-TUI/.github/release-readme.txt > "dist/$pkg/README.txt"
+          if [ "${{ runner.os }}" = macOS ]; then
+            # Ad-hoc signature (not notarized), as RapidRAW ships: macOS still asks
+            # once for downloads made in a browser; see README.txt.
+            for f in "dist/$pkg"/craw*; do codesign --force --sign - "$f"; codesign --verify "$f"; done
+          fi
+          "dist/$pkg/craw-tui$exe" profiles   # the packaged program starts
+          cd dist
+          if [ "${{ runner.os }}" = Windows ]; then 7z a -tzip -bso0 "$pkg.zip" "$pkg"; else tar czf "$pkg.tar.gz" "$pkg"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*.*z*
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
+          sed "s/@VERSION@/$VERSION/g" .github/release-notes.md > notes.md
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true ] || { echo "$VERSION is already published; not changing it"; exit 1; }
+            gh release upload "$VERSION" dist/* --clobber
+            gh release edit "$VERSION" --notes-file notes.md
+          else
+            gh release create "$VERSION" dist/* --draft --target "$GITHUB_SHA" --title "CRAW TUI $VERSION" --notes-file notes.md
+          fi
