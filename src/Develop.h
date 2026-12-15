@@ -42,6 +42,9 @@ struct DevelopSettings {
     double highlights = 0;   // -1..1: compress (-) / extend (+) above 18 % grey
     double shadows = 0;      // -1..1: lift (+) / crush (-) below 18 % grey
     double blacks = 0;       // -0.05..0.05: linear black offset
+    // Noise reduction from the take's recorded noise model (SPEC 2.1): 0 off,
+    // 1 removes the modelled noise in flat areas; edges are kept. Needs a model.
+    double denoise = 0;      // 0..2
 };
 
 // Applies the grade to one scene-linear RGB triple in place.

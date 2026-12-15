@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds and tests CRAW TUI on Windows, macOS and Linux for every push and pull
+# request. Packages and releases are made by release.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15, ubuntu-22.04]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The TUI builds against the decoder checked out beside it.
+      - uses: actions/checkout@v7
+        with: { path: CinematicRAWStudio-TUI }
+      - uses: actions/checkout@v7
+        with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Decoder", path: CinematicRAWStudio-Decoder }
+      - name: Configure
+        run: |
+          extra=()
+          [[ "${{ runner.os }}" == Windows ]] && extra+=(-A x64)
+          cmake -S CinematicRAWStudio-TUI -B build -DCMAKE_BUILD_TYPE=Release -DCRAW_BUILD_TESTS=ON "${extra[@]}"
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Smoke test
+        run: |
+          exe=build/craw-tui; [[ -x build/Release/craw-tui.exe ]] && exe=build/Release/craw-tui.exe
+          "$exe" --version
+          "$exe" profiles > /dev/null

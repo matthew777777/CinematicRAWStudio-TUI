@@ -44,13 +44,13 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "version must look like v0.1.0, got '$VERSION'"; exit 1; }
       # The four repositories side by side, as the desktop installer lays them out.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { path: CinematicRAWStudio-TUI }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Decoder", path: CinematicRAWStudio-Decoder }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Encoder", path: CinematicRAWStudio-Encoder }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Spec", path: CinematicRAWStudio-Spec }
 
       - name: Configure
@@ -94,7 +94,7 @@ jobs:
           cd dist
           if [ "${{ runner.os }}" = Windows ]; then 7z a -tzip -bso0 "$pkg.zip" "$pkg"; else tar czf "$pkg.tar.gz" "$pkg"; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: dist/*.*z*
@@ -106,8 +106,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
       - name: Create or update the draft release
         env:

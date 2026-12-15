@@ -330,6 +330,41 @@ void develop(const tools::RawFrame& raw, const tools::ClipInfo& info, const Deve
         }
     }
 
+    // 1c. Noise reduction (SPEC 2.1 model): an adaptive Wiener (Lee) filter over the
+    // 3x3 same-cell neighbourhood. Where the local variance is no more than the
+    // modelled noise the sample becomes the local mean; detail above it is kept.
+    if (s.denoise > 0 && raw.noise.valid) {
+        const std::vector<float> src = cfa;
+        const float strength = static_cast<float>(std::min(s.denoise, 2.0));
+        parallelRows(H, [&](uint32_t y) {
+            for (uint32_t x = 0; x < W; ++x) {
+                const int pos = static_cast<int>((y & 1) * 2 + (x & 1));
+                if (rgbCells && colour[pos] < 0) continue;
+                float sum = 0, sq = 0;
+                int n = 0;
+                for (int dy = -2; dy <= 2; dy += 2)
+                    for (int dx = -2; dx <= 2; dx += 2) {
+                        const int64_t xx = int64_t{x} + dx, yy = int64_t{y} + dy;
+                        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                        const float v = src[size_t(yy) * W + size_t(xx)];
+                        sum += v;
+                        sq += v * v;
+                        ++n;
+                    }
+                const float mean = sum / n, var = std::max(0.f, sq / n - mean * mean);
+                // Modelled variance at the local mean, in normalised units; lens
+                // shading scaled the samples (and their noise) by its gain.
+                const double range = std::max(white - black[pos], 1.0);
+                const float g = shade ? shadingGain(x, y, plane[pos]) : 1.f;
+                const double code = std::max(0.0, double(mean) / g) * range + black[pos];
+                const float noise = strength * static_cast<float>(raw.noise.variance(code, pos) / (range * range)) * g * g;
+                if (!(var > 0)) { cfa[size_t(y) * W + x] = mean; continue; }
+                const float keep = std::max(0.f, var - noise) / var;
+                cfa[size_t(y) * W + x] = mean + keep * (src[size_t(y) * W + x] - mean);
+            }
+        });
+    }
+
     // 2. Demosaic, colour, transfer.
     const bool half = s.halfResolution || rgbCells;
     outW = half ? W / 2 : W;
@@ -366,7 +401,8 @@ void develop(const tools::RawFrame& raw, const tools::ClipInfo& info, const Deve
                     c[colour[pos]] += cfa[size_t(2 * y + (pos >> 1)) * W + 2 * x + (pos & 1)];
                     ++n[colour[pos]];
                 }
-                finish(c[0] / n[0], c[1] / n[1], c[2] / n[2], &rgb[(size_t(y) * outW + x) * 3]);
+                finish(static_cast<float>(c[0] / n[0]), static_cast<float>(c[1] / n[1]), static_cast<float>(c[2] / n[2]),
+                       &rgb[(size_t(y) * outW + x) * 3]);
             }
         });
     } else {
@@ -467,10 +503,10 @@ void develop(const tools::RawFrame& raw, const tools::ClipInfo& info, const Deve
                 float sf = 0, sr = 0, sg4r = 0, sb = 0, sg4b = 0;
                 for (int dy = -3; dy <= 3; ++dy)
                     for (int dx = -3; dx <= 3; ++dx) {
-                        const BlockSum& s = sums[size_t(std::clamp(by + dy, 0, bh - 1)) * bw + std::clamp(bx + dx, 0, bw - 1)];
-                        sf += s.flag ? 1.f : 0.f;
+                        const BlockSum& b = sums[size_t(std::clamp(by + dy, 0, bh - 1)) * bw + std::clamp(bx + dx, 0, bw - 1)];
+                        sf += b.flag ? 1.f : 0.f;
                         if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
-                            sr += s.r; sg4r += std::abs(s.g4r); sb += s.b; sg4b += s.g4b;
+                            sr += b.r; sg4r += std::abs(b.g4r); sb += b.b; sg4b += b.g4b;
                         }
                     }
                 const float dens = sf / 49.f;

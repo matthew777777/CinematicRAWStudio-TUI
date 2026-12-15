@@ -36,6 +36,8 @@ add_library(craw_develop STATIC
     src/Develop.cpp
     src/Export.cpp
     src/ClipSummary.cpp
+    src/Grade.cpp
+    src/Graphics.cpp
     src/Thumbnail.cpp)
 target_include_directories(craw_develop PUBLIC src ${CRAW_DECODER_DIR}/include ${CRAW_DECODER_DIR}/tools)
 target_link_libraries(craw_develop PUBLIC Threads::Threads)
@@ -47,6 +49,7 @@ else()
 endif()
 
 add_executable(craw-tui src/main.cpp src/Tui.cpp)
+target_compile_definitions(craw-tui PRIVATE CRAW_TUI_VERSION="${PROJECT_VERSION}")
 target_link_libraries(craw-tui PRIVATE craw_develop ftxui::screen ftxui::dom ftxui::component)
 
 if(CRAW_BUILD_TESTS)
@@ -73,6 +76,9 @@ if(CRAW_BUILD_TESTS)
     add_executable(export_tests tests/ExportTests.cpp)
     target_link_libraries(export_tests PRIVATE craw_develop)
     add_test(NAME export COMMAND export_tests)
+    add_executable(feature_tests tests/FeatureTests.cpp)
+    target_link_libraries(feature_tests PRIVATE craw_develop)
+    add_test(NAME features COMMAND feature_tests)
 endif()
 
 install(TARGETS craw-tui)
