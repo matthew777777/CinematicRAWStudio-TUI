@@ -28,11 +28,16 @@ jobs:
       run:
         shell: bash
     steps:
-      # The TUI builds against the decoder checked out beside it.
+      # The repositories side by side: the TUI builds against the decoder, and
+      # its tests read the encoder sources and the Spec's test vectors.
       - uses: actions/checkout@v7
         with: { path: CinematicRAWStudio-TUI }
       - uses: actions/checkout@v7
         with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Decoder", path: CinematicRAWStudio-Decoder }
+      - uses: actions/checkout@v7
+        with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Encoder", path: CinematicRAWStudio-Encoder }
+      - uses: actions/checkout@v7
+        with: { repository: "${{ github.repository_owner }}/CinematicRAWStudio-Spec", path: CinematicRAWStudio-Spec }
       - name: Configure
         run: |
           extra=()
