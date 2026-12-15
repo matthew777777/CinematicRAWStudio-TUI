@@ -66,6 +66,29 @@ int main() {
     for (size_t i = 0; i < rgb.size(); i += 3) ok &= near(rgb[i], rgb[i + 1], 300) && near(rgb[i + 1], rgb[i + 2], 300);
     check(ok, "clipped highlights stay neutral");
 
+    // Recorded hot pixels (SPEC 2.2) are replaced by their same-cell neighbours.
+    {
+        craw::tools::RawFrame f = raw;
+        for (uint32_t y = 0; y < 8; ++y)
+            for (uint32_t x = 0; x < 8; ++x) {
+                const int c = (y & 1) * 2 + (x & 1);
+                const double n = c == 0 ? 0.5 : c == 3 ? 0.7 : 1.0;
+                f.pixels[y * 8 + x] = static_cast<uint16_t>(64 + n * 0.2 * (1023 - 64) + 0.5);
+            }
+        std::vector<uint16_t> clean, fixed, hot;
+        develop(f, info, s, clean, w, h, 2);
+        f.pixels[3 * 8 + 4] = 1000;  // a hot green
+        f.pixels[4 * 8 + 4] = 1000;  // and a hot red next to it
+        develop(f, info, s, hot, w, h, 2);
+        f.hotPixels = {{4, 3}, {4, 4}};
+        develop(f, info, s, fixed, w, h, 2);
+        check(fixed == clean && hot != clean, "listed hot pixels are corrected");
+        s.hotPixelCorrection = false;
+        develop(f, info, s, fixed, w, h, 2);
+        check(fixed == hot, "hot-pixel correction can be turned off");
+        s.hotPixelCorrection = true;
+    }
+
     // DualGreen demosaic. Colour of each cell position per Bayer phase.
     static const int kPhaseColour[4][4] = {{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}};
     {

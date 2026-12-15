@@ -28,6 +28,7 @@ struct DevelopSettings {
     Transfer transfer = Transfer::Rec709;
     double exposureEv = 0;
     bool lensCorrection = true;     // apply the recorded lens-shading map
+    bool hotPixelCorrection = true; // replace recorded hot pixels (SPEC 2.2) by their neighbours
     bool clipHighlights = true;     // neutral (white) clipped highlights instead of colour casts
     bool halfResolution = false;    // 2x2 superpixel instead of DualGreen demosaic
     double blackOverride = -1;      // < 0: use recorded levels

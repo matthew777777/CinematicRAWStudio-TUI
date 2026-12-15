@@ -4,7 +4,7 @@
 // craw-tui [-d DIR] [-o OUTDIR] [take.craw ...]
 // craw-tui info -f take.craw
 // craw-tui export -f take.craw [-F codec] [-g gamut] [-t transfer] [-e EV]
-//                 [--half] [--no-lens] [--raw-highlights] [--fps N] [--no-audio] [-o OUTDIR]
+//                 [--half] [--no-lens] [--no-hot-pixels] [--raw-highlights] [--fps N] [--no-audio] [-o OUTDIR]
 // craw-tui profiles
 #include "ClipSummary.h"
 #include "Export.h"
@@ -26,7 +26,7 @@ int usage() {
                  "  craw-tui [-d DIR] [-o OUTDIR] [take.craw ...]\n"
                  "  craw-tui info -f take.craw\n"
                  "  craw-tui export -f take.craw [-F codec] [-g gamut] [-t transfer] [-e EV] [--half]\n"
-                 "                  [--no-lens] [--raw-highlights] [--fps N] [--no-audio] [-o OUTDIR]\n"
+                 "                  [--no-lens] [--no-hot-pixels] [--raw-highlights] [--fps N] [--no-audio] [-o OUTDIR]\n"
                  "  craw-tui profiles\n");
     return 2;
 }
@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
             else if (a == "--fps") o.fpsOverride = std::stod(next());
             else if (a == "--half") o.develop.halfResolution = true;
             else if (a == "--no-lens") o.develop.lensCorrection = false;
+            else if (a == "--no-hot-pixels") o.develop.hotPixelCorrection = false;
             else if (a == "--raw-highlights") o.develop.clipHighlights = false;
             else if (a == "--no-audio") o.audio = false;
             else return usage();

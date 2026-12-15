@@ -304,6 +304,32 @@ void develop(const tools::RawFrame& raw, const tools::ClipInfo& info, const Deve
         }
     });
 
+    // 1b. Recorded hot pixels (SPEC 2.2): the median of the same-cell samples two
+    // away that are not listed themselves. RGB frames list pixels: every cell.
+    if (s.hotPixelCorrection && !raw.hotPixels.empty()) {
+        const auto listed = [&](uint32_t cx, uint32_t cy) {
+            const std::array<uint32_t, 2> p = rgbCells ? std::array<uint32_t, 2>{cx / 2, cy / 2} : std::array<uint32_t, 2>{cx, cy};
+            return std::binary_search(raw.hotPixels.begin(), raw.hotPixels.end(), p,
+                                      [](const auto& a, const auto& b) { return a[1] != b[1] ? a[1] < b[1] : a[0] < b[0]; });
+        };
+        const auto fix = [&](uint32_t x, uint32_t y) {
+            if (x >= W || y >= H) return;
+            float n[4];
+            int k = 0;
+            const int64_t at[4][2] = {{int64_t{x} - 2, y}, {int64_t{x} + 2, y}, {x, int64_t{y} - 2}, {x, int64_t{y} + 2}};
+            for (const auto& [nx, ny] : at)
+                if (nx >= 0 && ny >= 0 && nx < W && ny < H && !listed(uint32_t(nx), uint32_t(ny)))
+                    n[k++] = cfa[size_t(ny) * W + size_t(nx)];
+            if (k == 0) return;
+            std::sort(n, n + k);
+            cfa[size_t(y) * W + x] = k & 1 ? n[k / 2] : (n[k / 2 - 1] + n[k / 2]) / 2;
+        };
+        for (const auto& p : raw.hotPixels) {
+            if (!rgbCells) { fix(p[0], p[1]); continue; }
+            for (uint32_t c = 0; c < 3; ++c) fix(2 * p[0] + (c & 1), 2 * p[1] + (c >> 1));
+        }
+    }
+
     // 2. Demosaic, colour, transfer.
     const bool half = s.halfResolution || rgbCells;
     outW = half ? W / 2 : W;
