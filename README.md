@@ -1,8 +1,12 @@
 # Cinematic RAW Studio — Terminal editor
 
-`craw-tui` is a terminal application for browsing CRAW recordings, previewing a developed frame, making a basic grade and exporting video or CinemaDNG.
+**RAW video, developed in your terminal.**
 
-It is useful when you want to inspect or render a take without opening a full desktop editor. The program uses the shared [Decoder](https://github.com/matthew777777/CinematicRAWStudio-Decoder) for reading CRAW files. FFmpeg performs video encoding and must be available on your `PATH`.
+`craw-tui` is a fast, keyboard-driven editor for CRAW recordings. Browse your takes, preview a properly developed frame, dial in a grade and export video or CinemaDNG without leaving the shell or launching a heavyweight desktop editor. It works great over SSH, on a render box, or anywhere you just want answers fast.
+
+- **See the real picture.** Frames are developed from the RAW sensor data using the shared [Decoder](https://github.com/matthew777777/CinematicRAWStudio-Decoder).
+- **Grade and go.** Make a basic grade, then render video through FFmpeg (needs to be on your `PATH`) or hand off CinemaDNG to a full editor.
+- **Download and run.** Ready-made builds for Windows, macOS and Linux include the companion `craw_dec`, `craw2dng` and `craw_compact` tools.
 
 ## Install
 
