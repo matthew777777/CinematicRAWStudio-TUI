@@ -45,8 +45,27 @@ jobs:
           cmake -S CinematicRAWStudio-TUI -B build -DCMAKE_BUILD_TYPE=Release -DCRAW_BUILD_TESTS=ON "${extra[@]}"
       - name: Build
         run: cmake --build build --config Release --parallel 4
+      # RAW Lite takes are HEVC inside; the converter is a decoder tool that runs ffmpeg.
+      - name: FFmpeg
+        run: |
+          command -v ffmpeg || case "${{ runner.os }}" in
+            Windows) choco install ffmpeg --no-progress -y ;;
+            macOS) brew install ffmpeg ;;
+            Linux) sudo apt-get update -q && sudo apt-get install -yq ffmpeg ;;
+          esac
+      - name: Decoder tools
+        run: |
+          extra=()
+          [[ "${{ runner.os }}" == Windows ]] && extra+=(-A x64)
+          cmake -S CinematicRAWStudio-Decoder -B build-decoder -DCMAKE_BUILD_TYPE=Release -DCRAW_BUILD_MOUNT=OFF "${extra[@]}"
+          cmake --build build-decoder --config Release --parallel 4
+          ctest --test-dir build-decoder -C Release --output-on-failure
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: |
+          export CRAW_LITE_DIR="$PWD/build-decoder"
+          [[ -d build-decoder/Release ]] && CRAW_LITE_DIR="$PWD/build-decoder/Release"
+          [[ "${{ runner.os }}" == Windows ]] && CRAW_LITE_DIR="$(cygpath -m "$CRAW_LITE_DIR")"
+          ctest --test-dir build -C Release --output-on-failure
       - name: Smoke test
         run: |
           exe=build/craw-tui; [[ -x build/Release/craw-tui.exe ]] && exe=build/Release/craw-tui.exe

@@ -9,6 +9,7 @@
 #include "Export.h"
 #include "Grade.h"
 #include "Graphics.h"
+#include "Lite.h"
 #include "Thumbnail.h"
 
 #include <ftxui/component/component.hpp>
@@ -216,7 +217,7 @@ int runTui(const std::string& startDir, const std::vector<std::string>& preload,
         for (size_t i = 0; i < pool.size(); ++i) {
             const bool graded = pool[i].error.empty() && !gradeOf(pool[i].path).neutral();
             poolEntries.push_back(std::string(checked[i] ? "[x] " : "[ ] ") + pool[i].name + (graded ? "  ◆" : "") +
-                                  (pool[i].error.empty() ? "" : "  (unreadable)"));
+                                  (!pool[i].error.empty() ? "  (unreadable)" : pool[i].rawLite ? "  (RAW Lite: u converts)" : ""));
         }
     };
     size_t previewFrame = 0;
@@ -244,6 +245,10 @@ int runTui(const std::string& startDir, const std::vector<std::string>& preload,
     std::string outDir = outputDir.empty() ? (cwd / "craw-export").string() : outputDir;
     bool showBrowser = true, showHelp = false, showSavePreset = false, showLoadPreset = false;
     Scope scope = Scope::Off;
+
+    // ---- RAW Lite conversion ----
+    std::thread liteWorker;
+    std::atomic<bool> converting{false};
 
     // ---- render queue ----
     std::mutex qm;
@@ -684,6 +689,7 @@ int runTui(const std::string& startDir, const std::vector<std::string>& preload,
                 text("Browser: Enter opens folders and imports .craw takes into the media pool."),
                 text("Media pool: Space marks takes; a queues marked takes (or this one), A queues all."),
                 text("v starts rendering the queue, x cancels after the current frame."),
+                text("u converts a RAW Lite take to a normal one beside it (needs FFmpeg)."),
                 text("p plays and pauses at the take's frame rate (late frames are skipped)."),
                 text(", . step a frame, < > jump 10 %; click the bar under the preview to seek."),
                 text("s cycles the scopes: histogram, waveform, off."),
@@ -748,6 +754,23 @@ int runTui(const std::string& startDir, const std::vector<std::string>& preload,
             return true;
         }
         if (e == Event::Character('v') || e == Event::Character('R')) { startRender(); status = "rendering"; return true; }
+        if (e == Event::Character('u')) {
+            if (poolSel < 0 || poolSel >= static_cast<int>(pool.size())) return true;
+            if (!pool[poolSel].rawLite) { status = "only RAW Lite takes need converting"; return true; }
+            if (converting.exchange(true)) { status = "one conversion at a time"; return true; }
+            if (liteWorker.joinable()) liteWorker.join();
+            status = "converting " + pool[poolSel].name + " (needs FFmpeg)";
+            liteWorker = std::thread([&, take = pool[poolSel].path] {
+                const auto r = convertLite(take);
+                screen.Post([&, r] {
+                    if (r.ok) { import(r.output); refreshPool(); refreshBrowser(); }
+                    status = r.ok ? "converted: " + fs::path(r.output).filename().string() : "not converted: " + r.message;
+                    converting = false;
+                });
+                screen.PostEvent(Event::Custom);
+            });
+            return true;
+        }
         if (e == Event::Character('x')) { cancel = true; status = "cancelling after the current frame"; return true; }
         if (e == Event::Character('p')) { setPlaying(!isPlaying); return true; }
         if (e == Event::Character('s')) { scope = cycle(scope, 1); return true; }
@@ -818,6 +841,8 @@ int runTui(const std::string& startDir, const std::vector<std::string>& preload,
     storeGrade(gradeTake, Grade::of(dev));
     if (graphics == Graphics::Kitty) std::cout << kittyDelete(kKittyImage) << std::flush;
     cancel = true;
+    if (converting) std::cout << "finishing the RAW Lite conversion..." << std::endl;
+    if (liteWorker.joinable()) liteWorker.join();
     if (worker.joinable()) worker.join();
     {
         std::lock_guard l(tm);

@@ -81,7 +81,7 @@ jobs:
           exe=""; [ "${{ runner.os }}" = Windows ] && exe=.exe
           bin() { if [ -f "$1/Release/$2$exe" ]; then echo "$1/Release/$2$exe"; else echo "$1/$2$exe"; fi; }
           cp "$(bin build/tui craw-tui)" "dist/$pkg/"
-          for t in craw_dec craw2dng craw_compact; do cp "$(bin build/decoder $t)" "dist/$pkg/"; done
+          for t in craw_dec craw2dng craw_compact craw_lite; do cp "$(bin build/decoder $t)" "dist/$pkg/"; done
           cp CinematicRAWStudio-TUI/LICENSE CinematicRAWStudio-TUI/NOTICE "dist/$pkg/"
           cp build/tui/_deps/ftxui-src/LICENSE "dist/$pkg/LICENSE-FTXUI.txt"   # MIT: ships with the binary
           sed "s/@VERSION@/$VERSION/g" CinematicRAWStudio-TUI/.github/release-readme.txt > "dist/$pkg/README.txt"

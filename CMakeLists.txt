@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CinematicRAWStudioTUI VERSION 0.1.0 LANGUAGES CXX)
+project(CinematicRAWStudioTUI VERSION 0.2.0 LANGUAGES CXX)
 
 option(CRAW_BUILD_TESTS "Build development tests" ON)
 
@@ -38,6 +38,7 @@ add_library(craw_develop STATIC
     src/ClipSummary.cpp
     src/Grade.cpp
     src/Graphics.cpp
+    src/Lite.cpp
     src/Thumbnail.cpp)
 target_include_directories(craw_develop PUBLIC src ${CRAW_DECODER_DIR}/include ${CRAW_DECODER_DIR}/tools)
 target_link_libraries(craw_develop PUBLIC Threads::Threads)
@@ -73,6 +74,11 @@ if(CRAW_BUILD_TESTS)
     target_include_directories(live_vl_tests PRIVATE ${CRAW_DECODER_DIR}/src)
     target_compile_definitions(live_vl_tests PRIVATE CRAW_VECTORS_DIR="${CRAW_DECODER_DIR}/../CinematicRAWStudio-Spec/vectors")
     add_test(NAME live_vl COMMAND live_vl_tests)
+    add_executable(lite_tests tests/LiteTests.cpp)
+    target_link_libraries(lite_tests PRIVATE craw_develop)
+    target_compile_definitions(lite_tests PRIVATE LITE_TAKE="${CRAW_DECODER_DIR}/tests/data/lite.craw")
+    add_test(NAME lite COMMAND lite_tests)
+    set_tests_properties(lite PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(export_tests tests/ExportTests.cpp)
     target_link_libraries(export_tests PRIVATE craw_develop)
     add_test(NAME export COMMAND export_tests)

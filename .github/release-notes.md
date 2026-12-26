@@ -1,4 +1,12 @@
-Ready-to-run CRAW TUI: browse `.craw` takes, develop them and export video or CinemaDNG from a terminal. Each package also has the decoder tools `craw_dec`, `craw2dng` and `craw_compact`.
+Ready-to-run CRAW TUI: browse `.craw` takes, develop them and export video or CinemaDNG from a terminal. Each package also has the decoder tools `craw_dec`, `craw2dng`, `craw_compact` and `craw_lite`.
+
+## New in this version
+
+- **RAW Lite takes:** `..._LITE.craw` files from RawLens (experimental: RAW compressed by the phone's video chip) are recognized. Press `u` on the take, or run `craw-tui convert -f take_LITE.craw`, to get a normal take beside the original. This needs FFmpeg.
+- **`craw_lite`** does the same as a separate tool; `--codec 5` writes the smaller CRAW Dense.
+- **Saved grades:** each take keeps its own grade in a small file beside it, and exports use it. Copy and paste grades between takes, or save them as presets.
+- **Playback** at the take's frame rate, **scopes** (histogram and waveform) and a sharper preview.
+- **Noise reduction** that uses the noise measured by the camera app.
 
 ## Downloads
 

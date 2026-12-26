@@ -7,7 +7,9 @@ CRAW TUI @VERSION@
   craw-tui export -f take.craw [-F codec] [-o OUTDIR]
   craw-tui profiles        list export codecs, gamuts and transfers
 
-  craw_dec, craw2dng, craw_compact: decoder command-line tools (run without
+  craw-tui convert -f take_LITE.craw   RAW Lite to normal CRAW (needs FFmpeg)
+
+  craw_dec, craw2dng, craw_compact, craw_lite: decoder command-line tools (run without
   arguments for usage).
 
 Video export needs FFmpeg on your PATH: https://ffmpeg.org/download.html

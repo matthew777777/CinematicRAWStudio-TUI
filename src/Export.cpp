@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "Export.h"
+
 #include "Subprocess.h"
 
 #include <algorithm>
@@ -129,6 +130,8 @@ ExportResult runExport(const ExportOptions& o, const std::function<void(size_t, 
             throw std::runtime_error(std::string("hardware encoder '") + o.profile->encoder +
                                      "' unavailable on this system; choose a software profile or install/update the GPU driver");
         const tools::Clip clip(o.input);
+        if (clip.isRawLite())
+            throw std::runtime_error("this is a RAW Lite take; convert it first: craw-tui convert -f " + o.input);
         const std::string stem = fs::path(o.input).stem().string();
         fs::create_directories(o.outputDir);
         const size_t total = clip.frameCount();

@@ -5,11 +5,13 @@
 // craw-tui info -f take.craw
 // craw-tui export -f take.craw [-F codec] [-g gamut] [-t transfer] [-e EV] [--denoise S] [--no-grade]
 //                 [--half] [--no-lens] [--no-hot-pixels] [--raw-highlights] [--fps N] [--no-audio] [-o OUTDIR]
+// craw-tui convert -f take_LITE.craw [-o out.craw]   RAW Lite to normal CRAW
 // craw-tui profiles
 // craw-tui --version | --help
 #include "ClipSummary.h"
 #include "Export.h"
 #include "Grade.h"
+#include "Lite.h"
 #include "Tui.h"
 
 #include <cstdio>
@@ -32,6 +34,7 @@ const char* kUsage =
     "  craw-tui info -f take.craw\n"
     "  craw-tui export -f take.craw [-F codec] [-g gamut] [-t transfer] [-e EV] [--denoise S] [--no-grade]\n"
     "                  [--half] [--no-lens] [--no-hot-pixels] [--raw-highlights] [--fps N] [--no-audio] [-o OUTDIR]\n"
+    "  craw-tui convert -f take_LITE.craw [-o out.craw]\n"
     "  craw-tui profiles\n"
     "  craw-tui --version | --help\n";
 
@@ -46,7 +49,8 @@ int help() {
         "export uses the take's saved grade (take.craw.grade.json, written by the editor);\n"
         "-e adds to its exposure, --denoise S (0..2) replaces its noise reduction, --no-grade ignores it.\n"
         "--graphics picks how the editor draws the preview (default: detected from the terminal;\n"
-        "also CRAW_TUI_GRAPHICS). Video export needs FFmpeg on PATH; CinemaDNG does not.\n");
+        "also CRAW_TUI_GRAPHICS). Video export needs FFmpeg on PATH; CinemaDNG does not.\n"
+        "convert turns a RAW Lite take into a normal one, beside the original (needs FFmpeg).\n");
     return 0;
 }
 
@@ -55,6 +59,8 @@ int help() {
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
     const std::string cmd = args.empty() ? "" : args[0];
+
+    setProgramPath(argv[0]);
 
     if (cmd == "--version" || cmd == "-V") {
         std::printf("craw-tui %s\n", CRAW_TUI_VERSION);
@@ -70,6 +76,21 @@ int main(int argc, char** argv) {
         for (int i = 0; i < static_cast<int>(Transfer::Count); ++i) std::printf(" %s", transferName(static_cast<Transfer>(i)));
         std::printf("\n");
         return 0;
+    }
+
+    if (cmd == "convert") {
+        std::string input, output;
+        for (size_t i = 1; i + 1 < args.size(); i += 2) {
+            if (args[i] == "-f") input = args[i + 1];
+            else if (args[i] == "-o") output = args[i + 1];
+            else return usage();
+        }
+        if (input.empty() || args.size() % 2 == 0) return usage();
+        std::fprintf(stderr, "converting %s\n", input.c_str());
+        const auto r = convertLite(input, output);
+        if (r.ok) std::printf("%s\n", r.output.c_str());
+        else std::fprintf(stderr, "craw-tui: %s\n", r.message.c_str());
+        return r.ok ? 0 : 1;
     }
 
     if (cmd == "info" || cmd == "export") {

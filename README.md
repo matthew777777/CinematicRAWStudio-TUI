@@ -6,11 +6,11 @@
 
 - **See the real picture.** Frames are developed from the RAW sensor data using the shared [Decoder](https://github.com/matthew777777/CinematicRAWStudio-Decoder).
 - **Grade and go.** Make a basic grade, then render video through FFmpeg (needs to be on your `PATH`) or hand off CinemaDNG to a full editor.
-- **Download and run.** Ready-made builds for Windows, macOS and Linux include the companion `craw_dec`, `craw2dng` and `craw_compact` tools.
+- **Download and run.** Ready-made builds for Windows, macOS and Linux include the companion `craw_dec`, `craw2dng`, `craw_compact` and `craw_lite` tools.
 
 ## Install
 
-Ready-made downloads for Windows, macOS (Apple silicon and Intel) and Linux are on the [Releases](https://github.com/matthew777777/CinematicRAWStudio-TUI/releases) page; each package also contains `craw_dec`, `craw2dng` and `craw_compact`. On macOS the programs are signed ad hoc, not notarized: the first time, open them with right-click > Open, or run `xattr -dr com.apple.quarantine` on the unpacked folder.
+Ready-made downloads for Windows, macOS (Apple silicon and Intel) and Linux are on the [Releases](https://github.com/matthew777777/CinematicRAWStudio-TUI/releases) page; each package also contains `craw_dec`, `craw2dng`, `craw_compact` and `craw_lite`. On macOS the programs are signed ad hoc, not notarized: the first time, open them with right-click > Open, or run `xattr -dr com.apple.quarantine` on the unpacked folder.
 
 For normal desktop use, install the complete toolset with the [shared installer](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/GETTING_STARTED.md). It builds this application together with the Encoder and Decoder.
 
@@ -56,6 +56,16 @@ craw-tui take-a.craw take-b.craw
 ```
 
 The browser lets you move between folders and takes, mark clips, inspect metadata and preview the current look. The preview is a terminal approximation, not a substitute for judging colour on a calibrated display.
+
+### RAW Lite takes
+
+RAW Lite takes (`..._LITE.craw`, an experimental RawLens format) are RAW compressed by the phone's video chip. They need converting to a normal take once: press `u` on the take, or run
+
+```sh
+craw-tui convert -f take_LITE.craw
+```
+
+This needs FFmpeg on your `PATH`. The new take is written beside the original and is several times larger, so keep the small original for your archive.
 
 ### Preview quality
 

@@ -20,7 +20,10 @@ ClipSummary ClipSummary::load(const std::string& path) {
         s.fps = i.fpsNum / i.fpsDen;
         s.seconds = s.fps > 0 ? s.frames / s.fps : 0;
         s.camera = i.uniqueModel;
-        if (s.frames) {
+        s.rawLite = clip.isRawLite();
+        if (s.rawLite) {
+            s.codec = "RAW Lite (convert before use)";
+        } else if (s.frames) {
             const auto frame = clip.reader().frame(0);
             s.codec = craw::codecDisplayName(craw::probeFrame(frame.payload, frame.payloadSize).codec);
         }
